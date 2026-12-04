@@ -15,6 +15,137 @@ from pathlib import Path
 g_os_version = ""
 g_vndk_version = ""
 
+# Safe HyperOS / Android debloat package list (adapted from debloat.sh;
+# excludes guardprovider, securityadd, simactivate, messaging, and downloads.ui
+# to prevent Security Center crashes, bootloops, or broken SIM/SMS features).
+DEBLOAT_PACKAGES = {
+    "com.mobiletools.systemhelper",
+    "com.qualcomm.qti.services.systemhelper",
+    "com.mi.globalminusscreen",
+    "cn.wps.moffice_eng",
+    "cn.wps.xiaomi.abroad.lite",
+    "com.alibaba.aliexpresshd",
+    "com.amazon.appmanager",
+    "com.indus.appstore",
+    "com.google.android.videos",
+    "com.xiaomi.smarthome",
+    "com.amazon.fv",
+    "com.amazon.kindle",
+    "com.mi.global.shop",
+    "com.amazon.mp3",
+    "com.amazon.mshop.android",
+    "com.miui.miservice",
+    "com.amazon.mshop.android.shopping",
+    "com.amazon.venezia",
+    "com.audible.application",
+    "com.bitdefender.security",
+    "com.block.juggle",
+    "com.block.puzzle.game.hippo.mi",
+    "com.blurb.checkout",
+    "com.booking",
+    "com.cnn.mobile.android.phone.edgepanel",
+    "com.crazy.juicer.xm",
+    "com.duokan.phone.remotecontroller",
+    "com.einnovation.temu",
+    "com.enhance.gameservice",
+    "com.facebook.appmanager",
+    "com.facebook.katana",
+    "com.facebook.orca",
+    "com.facebook.services",
+    "com.facebook.system",
+    "com.flipboard.app",
+    "com.flipboard.boxer.app",
+    "com.fugo.wow",
+    "com.funtomic.matchmasters",
+    "com.gameduell.tarot",
+    "com.google.android.apps.books",
+    "com.google.android.apps.magazines",
+    "com.google.android.apps.plus",
+    "com.google.android.apps.subscriptions.red",
+    "com.google.android.apps.tachyon",
+    "com.google.android.apps.youtube.music",
+    "com.google.android.music",
+    "com.google.android.talk",
+    "com.google.audio.hearing.visualization.accessibility.scribe",
+    "com.imdb.mobile",
+    "com.infraware.polarisoffice5",
+    "com.jewelsblast.ivygames.adventure.free",
+    "com.lemon.lvoverseas",
+    "com.linkedin.android",
+    "com.mi.global.pocobbs",
+    "com.mi.global.pocostore",
+    "com.mi.globalbrowser",
+    "com.micredit.in",
+    "com.microsoft.office.excel",
+    "com.microsoft.office.officehubrow",
+    "com.microsoft.office.outlook",
+    "com.microsoft.office.powerpoint",
+    "com.microsoft.office.word",
+    "com.microsoft.skydrive",
+    "com.miui.analytics",
+    "com.miui.audioeffect",
+    "com.miui.audiomonitor",
+    "com.miui.carlink",
+    "com.miui.compass",
+    "com.miui.daemon",
+    "com.miui.extraphoto",
+    "com.miui.hybrid",
+    "com.miui.hybrid.accessory",
+    "com.miui.micloudsync",
+    "com.miui.mishare.connectivity",
+    "com.miui.misightservice",
+    "com.miui.misound",
+    "com.miui.msa.global",
+    "com.miui.notes",
+    "com.miui.notification",
+    "com.miui.personalassistant",
+    "com.miui.player",
+    "com.miui.systemadsolution",
+    "com.miui.touchassistant",
+    "com.miui.translation.kingsoft",
+    "com.miui.translation.xmcloud",
+    "com.miui.translation.youdao",
+    "com.miui.translationservice",
+    "com.miui.userguide",
+    "com.miui.videoplayer",
+    "com.miui.voiceassist",
+    "com.miui.voiceassistoverlay",
+    "com.miui.voicetrigger",
+    "com.miui.weather2",
+    "com.miui.yellowpage",
+    "com.moomoo.trade",
+    "com.mygalaxy",
+    "com.netflix.mediaclient",
+    "com.netflix.partner.activation",
+    "com.nf.snake",
+    "com.oakever.tiletrip",
+    "com.opera.browser",
+    "com.opera.max.oem",
+    "com.opera.preinstall",
+    "com.plarium.raidlegends",
+    "com.sec.android.app.withtv",
+    "com.singtel.mysingtel",
+    "com.skype.raider",
+    "com.sohu.inputmethod.sogou.xiaomi",
+    "com.soulcompany.bubbleshooter.relaxing",
+    "com.spotify.music",
+    "com.sukhavati.gotoplaying.bubble.bubbleshooter.mint",
+    "com.touchtype.swiftkey",
+    "com.tripadvisor.tripadvisor",
+    "com.tripledot.solitaire",
+    "com.vitastudio.mahjong",
+    "com.vlingo.midas",
+    "com.xiaomi.discover",
+    "com.xiaomi.midrop",
+    "com.xiaomi.mipicks",
+    "com.xiaomi.mirecycle",
+    "com.xiaomi.payment",
+    "com.xiaomi.ugd",
+    "com.zhiliaoapp.musically",
+    "de.autodoc.gmbh",
+    "net.wooga.junes_journey_hidden_object_mystery_game",
+}
+
 
 # -----------------------------------------------------------------------------
 # Logging helpers (ANSI escape codes, works in terminal + CI)
@@ -226,7 +357,7 @@ def find_java_path():
             return jh_java
 
     try:
-        ret = subprocess.call("java -version >nul 2>nul", shell=True)
+        ret = subprocess.call("java -version >/dev/null 2>&1" if os.name != "nt" else "java -version >nul 2>nul", shell=True)
         if ret == 0:
             return "java"
     except Exception:
@@ -393,8 +524,6 @@ def clean_miui_booster(parent_dir):
                         break
             if jar_path:
                 break
-        if jar_path:
-            pass
 
     if not jar_path:
         LOG_INFO("No valid MiuiBooster.jar found (all candidates are empty stubs).")
@@ -756,6 +885,107 @@ def clean_data_apps(parent_dir, extreme=False):
                 LOG_ERROR("  Failed to remove: " + name)
 
     LOG_INFO("Removed " + int_to_str(removed) + " preinstalled app(s).")
+    LOG_INFO("========================================")
+    return 0
+
+
+def _get_apk_package_name(apk_path, aapt_bin=""):
+    """Extract Android package name from an APK using aapt/aapt2 if available,
+    falling back to UTF-16LE / ASCII binary string scan of AndroidManifest.xml."""
+    if aapt_bin:
+        try:
+            proc = subprocess.run(
+                [aapt_bin, "dump", "badging", apk_path],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
+                timeout=15,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                m = re.search(r"package:\s+name='([^']+)'", proc.stdout)
+                if m:
+                    return m.group(1).strip()
+        except Exception:
+            pass
+
+    try:
+        import zipfile
+        with zipfile.ZipFile(apk_path, "r") as zf:
+            if "AndroidManifest.xml" not in zf.namelist():
+                return ""
+            manifest_bytes = zf.read("AndroidManifest.xml")
+        for pkg in DEBLOAT_PACKAGES:
+            if pkg.encode("utf-16le") in manifest_bytes or pkg.encode("ascii") in manifest_bytes:
+                return pkg
+    except Exception:
+        pass
+    return ""
+
+
+def debloat_packages(parent_dir):
+    LOG_INFO("")
+    LOG_INFO("========================================")
+    LOG_INFO("  Debloat ROM packages (debloat.sh list)")
+    LOG_INFO("========================================")
+
+    source_root = os.path.join(parent_dir, "workspace", "source_filesystem")
+    if not os.path.isdir(source_root):
+        LOG_INFO("source_filesystem not found: " + source_root + ", skipping debloat.")
+        return 0
+
+    aapt_bin = shutil.which("aapt") or shutil.which("aapt2") or ""
+    if aapt_bin:
+        LOG_INFO("Using aapt binary: " + aapt_bin)
+    else:
+        LOG_INFO("aapt not found in PATH; using manifest binary scan fallback.")
+
+    scan_dirs = [
+        os.path.join(source_root, "product", "app"),
+        os.path.join(source_root, "product", "priv-app"),
+        os.path.join(source_root, "product", "data-app"),
+        os.path.join(source_root, "product", "data_app"),
+        os.path.join(source_root, "system", "app"),
+        os.path.join(source_root, "system", "priv-app"),
+        os.path.join(source_root, "system_ext", "app"),
+        os.path.join(source_root, "system_ext", "priv-app"),
+        os.path.join(source_root, "mi_ext", "product", "app"),
+        os.path.join(source_root, "mi_ext", "product", "priv-app"),
+        os.path.join(source_root, "mi_ext", "product", "data-app"),
+        os.path.join(source_root, "mi_ext", "product", "data_app"),
+    ]
+
+    removed_count = 0
+    for base in scan_dirs:
+        if not os.path.isdir(base):
+            continue
+        for entry in sorted(os.listdir(base)):
+            app_dir = os.path.join(base, entry)
+            if not os.path.isdir(app_dir):
+                continue
+            apk_files = [
+                os.path.join(app_dir, f)
+                for f in os.listdir(app_dir)
+                if f.lower().endswith(".apk") and os.path.isfile(os.path.join(app_dir, f))
+            ]
+            if not apk_files:
+                continue
+
+            matched_pkg = ""
+            for apk in apk_files:
+                pkg = _get_apk_package_name(apk, aapt_bin)
+                if pkg in DEBLOAT_PACKAGES:
+                    matched_pkg = pkg
+                    break
+
+            if matched_pkg:
+                LOG_INFO("  Debloating [" + matched_pkg + "]: " + app_dir)
+                if remove_dir_recursive(app_dir):
+                    removed_count += 1
+                else:
+                    LOG_ERROR("  Failed to remove: " + app_dir)
+
+    LOG_INFO("Debloat finished. Removed " + int_to_str(removed_count) + " app directory(s).")
     LOG_INFO("========================================")
     return 0
 
@@ -1498,6 +1728,7 @@ def run_speed_pipeline(parent_dir):
         ("Clean MiuiBooster (DeviceLevelUtils/LiteUtils)", clean_miui_booster),
         ("Remove vk props from product build.prop", clean_vk_props),
         ("Remove preinstalled apps from data-app/data_app", clean_data_apps),
+        ("Debloat ROM packages (debloat.sh list)", debloat_packages),
         ("Patch build prop from config.ini", patch_build_prop),
         ("Synchronize fpsList + smart_fps_value + support_max_fps", sync_fps_list),
         ("Synchronize display_id configs", sync_display_config),
@@ -1552,6 +1783,8 @@ def main():
         result = clean_data_apps(parent_dir, extreme=True)
     elif cmd == "clean_apps":
         result = clean_data_apps(parent_dir)
+    elif cmd == "debloat":
+        result = debloat_packages(parent_dir)
     elif cmd == "clean_vk":
         result = clean_vk_props(parent_dir)
     elif cmd == "sync_fps":
